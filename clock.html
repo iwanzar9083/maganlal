@@ -1,0 +1,757 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Timepiece — pick your clock</title>
+<style>
+  @font-face {
+    font-family: 'Doto';
+    src: local('Arial');
+  }
+
+  :root{
+    --bg:#0e0e10;
+    --panel:#161618;
+    --text:#eee;
+    --muted:#888;
+    --accent:#eee;
+    --card:#1b1b1e;
+    --transition: .35s cubic-bezier(.2,.8,.2,1);
+  }
+
+  *{box-sizing:border-box; margin:0; padding:0;}
+
+  html,body{
+    height:100%;
+  }
+
+  body{
+    background:var(--bg);
+    color:var(--text);
+    font-family:'DM Mono','Courier New',monospace;
+    min-height:100vh;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:flex-start;
+    padding:28px 16px 60px;
+    transition:background var(--transition), color var(--transition);
+    overflow-x:hidden;
+    position:relative;
+  }
+
+  /* ---------- ambient background layer ---------- */
+  .bg-layer{
+    position:fixed;
+    inset:0;
+    z-index:0;
+    pointer-events:none;
+    opacity:1;
+    transition:opacity var(--transition);
+  }
+  body > *:not(.bg-layer){ position:relative; z-index:1; }
+
+  [data-theme="flip"] .bg-layer{
+    background:
+      radial-gradient(ellipse 60% 40% at 50% 0%, rgba(255,255,255,.05), transparent 60%),
+      radial-gradient(ellipse 80% 60% at 50% 100%, rgba(255,255,255,.03), transparent 70%);
+  }
+  [data-theme="led"] .bg-layer{
+    background:
+      radial-gradient(ellipse 50% 35% at 50% 45%, rgba(255,59,48,.14), transparent 65%),
+      radial-gradient(ellipse 100% 100% at 50% 100%, rgba(255,59,48,.05), transparent 60%);
+    animation:ledAmbient 4s ease-in-out infinite;
+  }
+  @keyframes ledAmbient{ 0%,100%{opacity:1;} 50%{opacity:.7;} }
+
+  [data-theme="neon"] .bg-layer{
+    background:
+      radial-gradient(ellipse 55% 40% at 30% 20%, rgba(23,195,255,.16), transparent 60%),
+      radial-gradient(ellipse 55% 40% at 75% 75%, rgba(255,62,176,.13), transparent 60%),
+      repeating-linear-gradient(0deg, rgba(255,255,255,.025) 0px, rgba(255,255,255,.025) 1px, transparent 1px, transparent 42px),
+      repeating-linear-gradient(90deg, rgba(255,255,255,.025) 0px, rgba(255,255,255,.025) 1px, transparent 1px, transparent 42px);
+    animation:neonAmbient 8s ease-in-out infinite alternate;
+  }
+  @keyframes neonAmbient{ 0%{ filter:hue-rotate(0deg); } 100%{ filter:hue-rotate(18deg); } }
+
+  [data-theme="mono"] .bg-layer{
+    background:
+      radial-gradient(ellipse 70% 50% at 50% 0%, rgba(0,0,0,.035), transparent 65%);
+  }
+
+  [data-theme="lcd"] .bg-layer{
+    background:
+      radial-gradient(ellipse 60% 45% at 50% 40%, rgba(255,255,255,.06), transparent 65%),
+      radial-gradient(ellipse 90% 70% at 50% 100%, rgba(0,0,0,.25), transparent 70%);
+  }
+
+  [data-theme="round"] .bg-layer{
+    background:
+      radial-gradient(circle at 50% 38%, rgba(120,150,255,.16), transparent 55%),
+      radial-gradient(ellipse 90% 60% at 50% 100%, rgba(0,0,0,.35), transparent 70%);
+  }
+
+  /* ---------- top bar: style picker ---------- */
+  .picker{
+    display:flex;
+    gap:8px;
+    flex-wrap:wrap;
+    justify-content:center;
+    margin-bottom:8px;
+    max-width:680px;
+  }
+  .picker button{
+    font-family:inherit;
+    font-size:12px;
+    letter-spacing:.06em;
+    text-transform:uppercase;
+    padding:9px 16px;
+    border-radius:999px;
+    border:1px solid #333;
+    background:transparent;
+    color:var(--muted);
+    cursor:pointer;
+    transition:all .2s ease;
+  }
+  .picker button:hover{ border-color:#666; color:#ccc; }
+  .picker button.active{
+    background:var(--text);
+    color:var(--bg);
+    border-color:var(--text);
+    font-weight:600;
+  }
+
+  .subtitle{
+    font-size:11px;
+    color:var(--muted);
+    letter-spacing:.14em;
+    text-transform:uppercase;
+    margin:6px 0 40px;
+    text-align:center;
+  }
+
+  /* ---------- stage ---------- */
+  .stage{
+    width:100%;
+    max-width:900px;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    min-height:260px;
+  }
+
+  .date-line{
+    margin-top:22px;
+    font-size:13px;
+    letter-spacing:.12em;
+    text-transform:uppercase;
+    color:var(--muted);
+  }
+
+  /* ---------- controls ---------- */
+  .controls{
+    margin-top:44px;
+    display:flex;
+    gap:22px;
+    flex-wrap:wrap;
+    justify-content:center;
+    font-size:12px;
+    color:var(--muted);
+  }
+  .controls label{
+    display:flex;
+    align-items:center;
+    gap:7px;
+    cursor:pointer;
+    user-select:none;
+    letter-spacing:.05em;
+    text-transform:uppercase;
+  }
+  .controls input[type="checkbox"]{
+    appearance:none;
+    width:30px;
+    height:17px;
+    border-radius:999px;
+    background:#333;
+    position:relative;
+    cursor:pointer;
+    outline:none;
+    transition:background .2s;
+  }
+  .controls input[type="checkbox"]::before{
+    content:'';
+    position:absolute;
+    width:13px; height:13px;
+    border-radius:50%;
+    background:#eee;
+    top:2px; left:2px;
+    transition:transform .2s;
+  }
+  .controls input[type="checkbox"]:checked{ background:var(--accent); }
+  .controls input[type="checkbox"]:checked::before{ transform:translateX(13px); background:var(--bg); }
+
+  /* =========================================================
+     STYLE 1 — FLIP  (split-flap board)
+  ==========================================================*/
+  .flip-row{
+    display:flex;
+    gap:10px;
+    align-items:center;
+  }
+  .flip-group{ display:flex; gap:4px; }
+  .flip-sep{
+    font-size:clamp(28px,7vw,54px);
+    color:var(--muted);
+    padding-bottom:6px;
+    align-self:center;
+  }
+  .flip-unit{
+    position:relative;
+    width:clamp(46px,10vw,86px);
+    height:clamp(64px,14vw,120px);
+    perspective:300px;
+  }
+  .flip-card{
+    position:absolute; inset:0;
+    background:#1c1c1f;
+    border-radius:6px;
+    box-shadow:0 3px 8px rgba(0,0,0,.5), inset 0 0 0 1px #000;
+  }
+  .flip-card .half{
+    position:absolute; left:0; right:0; height:50%;
+    overflow:hidden;
+    display:flex;
+    justify-content:center;
+    background:#232326;
+  }
+  .flip-card .half span{
+    font-family:'DM Mono','Courier New',monospace;
+    font-size:clamp(34px,8vw,64px);
+    font-weight:600;
+    color:#f2f2ee;
+    line-height:1;
+  }
+  .flip-card .top{ top:0; align-items:flex-end; border-radius:6px 6px 0 0; }
+  .flip-card .top span{ transform:translateY(50%); }
+  .flip-card .bottom{ bottom:0; align-items:flex-start; border-radius:0 0 6px 6px; border-top:1px solid #000; }
+  .flip-card .bottom span{ transform:translateY(-50%); }
+  .flip-unit .divider{
+    position:absolute; left:6px; right:6px; top:50%;
+    height:1px; background:rgba(0,0,0,.6); transform:translateY(-.5px);
+    z-index:5;
+  }
+  .flip-fold{
+    position:absolute; left:0; right:0; top:0; height:50%;
+    transform-origin:bottom;
+    background:#232326;
+    border-radius:6px 6px 0 0;
+    display:flex; align-items:flex-end; justify-content:center;
+    overflow:hidden;
+    backface-visibility:hidden;
+    z-index:10;
+  }
+  .flip-fold span{
+    font-family:'DM Mono','Courier New',monospace;
+    font-size:clamp(34px,8vw,64px);
+    font-weight:600;
+    color:#f2f2ee;
+    transform:translateY(50%);
+    line-height:1;
+  }
+  .flip-fold.animate{
+    animation: flipDown .5s cubic-bezier(.5,0,.5,1) forwards;
+  }
+  @keyframes flipDown{
+    0%{ transform:rotateX(0deg); }
+    100%{ transform:rotateX(-180deg); }
+  }
+
+  /* =========================================================
+     STYLE 2 — LED  (seven-segment)
+  ==========================================================*/
+  [data-theme="led"]{ background:#050505; }
+  .led-face{
+    display:flex;
+    align-items:center;
+    gap:clamp(6px,1.4vw,16px);
+    background:#0a0a0a;
+    padding:clamp(18px,4vw,34px) clamp(20px,5vw,46px);
+    border-radius:14px;
+    box-shadow:inset 0 0 40px rgba(0,0,0,.8), 0 0 0 1px #1a1a1a;
+  }
+  .led-digit-group{ display:flex; gap:clamp(4px,1vw,8px); }
+  .led-digit{
+    font-family:'DM Mono','Courier New',monospace;
+    font-size:clamp(48px,11vw,108px);
+    font-weight:700;
+    color:#ff3b30;
+    text-shadow:0 0 6px rgba(255,59,48,.85), 0 0 22px rgba(255,59,48,.55), 0 0 46px rgba(255,59,48,.3);
+    line-height:1;
+  }
+  .led-colon{
+    font-size:clamp(48px,11vw,108px);
+    font-weight:700;
+    color:#ff3b30;
+    text-shadow:0 0 6px rgba(255,59,48,.85), 0 0 22px rgba(255,59,48,.55);
+    animation:ledBlink 1s steps(1) infinite;
+  }
+  @keyframes ledBlink{ 50%{ opacity:.25; } }
+  .led-ghost{ opacity:.06; }
+
+  /* =========================================================
+     STYLE 3 — NEON  (tube glow)
+  ==========================================================*/
+  [data-theme="neon"]{ background:#0a0e17; }
+  .neon-face{
+    font-family:'DM Mono','Courier New',monospace;
+    font-size:clamp(46px,12vw,120px);
+    font-weight:700;
+    letter-spacing:.02em;
+    color:#fff;
+    display:flex;
+    align-items:baseline;
+    gap:clamp(4px,1vw,10px);
+  }
+  .neon-time{
+    color:#5ef6ff;
+    text-shadow:
+      0 0 6px #5ef6ff,
+      0 0 18px #17c3ff,
+      0 0 40px #0aa5ff,
+      0 0 80px rgba(10,165,255,.4);
+  }
+  .neon-time .colon{ animation:neonPulse 1s ease-in-out infinite; }
+  @keyframes neonPulse{ 50%{ opacity:.35; } }
+  .neon-ampm{
+    font-size:clamp(16px,3.4vw,26px);
+    color:#ff6ec7;
+    text-shadow:0 0 6px #ff6ec7, 0 0 22px #ff3fb0;
+    align-self:flex-start;
+    margin-top:6px;
+  }
+
+  /* =========================================================
+     STYLE 4 — MINIMAL MONO
+  ==========================================================*/
+  [data-theme="mono"]{ background:#faf9f6; color:#111; }
+  [data-theme="mono"] .subtitle,
+  [data-theme="mono"] .controls,
+  [data-theme="mono"] .date-line{ color:#8a8a86; }
+  [data-theme="mono"] .picker button{ border-color:#ddd8ce; color:#8a8a86; }
+  [data-theme="mono"] .picker button:hover{ border-color:#aaa39a; color:#333; }
+  [data-theme="mono"] .picker button.active{ background:#111; color:#faf9f6; border-color:#111; }
+  [data-theme="mono"] .controls input[type=checkbox]{ background:#ddd8ce; }
+  [data-theme="mono"] .controls input[type=checkbox]::before{ background:#faf9f6; }
+  [data-theme="mono"] .controls input[type=checkbox]:checked{ background:#111; }
+  [data-theme="mono"] .controls input[type=checkbox]:checked::before{ background:#faf9f6; }
+
+  .mono-face{
+    font-family:'Helvetica Neue',Helvetica,Arial,sans-serif;
+    font-weight:200;
+    font-size:clamp(60px,15vw,168px);
+    letter-spacing:-.02em;
+    line-height:.9;
+    color:#111;
+  }
+  .mono-face .colon{ color:#c4beae; font-weight:200; }
+  .mono-sec{
+    font-size:clamp(16px,3vw,22px);
+    color:#a49f92;
+    margin-left:10px;
+    font-weight:400;
+    vertical-align:super;
+  }
+
+  /* =========================================================
+     STYLE 5 — RETRO LCD  (calculator screen)
+  ==========================================================*/
+  [data-theme="lcd"]{ background:#3c3f2e; }
+  .lcd-screen{
+    background:#a7b596;
+    padding:clamp(20px,5vw,40px) clamp(24px,6vw,54px);
+    border-radius:4px;
+    box-shadow:inset 0 2px 10px rgba(0,0,0,.35), 0 6px 18px rgba(0,0,0,.4);
+    border:3px solid #2c2e22;
+  }
+  .lcd-face{
+    font-family:'DM Mono','Courier New',monospace;
+    font-size:clamp(48px,11vw,104px);
+    font-weight:700;
+    color:#2c3620;
+    letter-spacing:.03em;
+    text-shadow:1px 1px 0 rgba(44,54,32,.25);
+  }
+  .lcd-sub{
+    margin-top:6px;
+    font-size:12px;
+    letter-spacing:.2em;
+    text-transform:uppercase;
+    color:#4a5638;
+    text-align:right;
+  }
+  [data-theme="lcd"] .subtitle,
+  [data-theme="lcd"] .date-line,
+  [data-theme="lcd"] .controls{ color:#c9c4ab; }
+  [data-theme="lcd"] .picker button{ border-color:#565a44; color:#b7b39c; }
+  [data-theme="lcd"] .picker button:hover{ border-color:#8a8f6c; color:#e9e6d6; }
+  [data-theme="lcd"] .picker button.active{ background:#e9e6d6; color:#3c3f2e; border-color:#e9e6d6; }
+
+  /* =========================================================
+     STYLE 6 — ROUND  (circular dial, digital-in-a-ring)
+  ==========================================================*/
+  [data-theme="round"]{ background:#0c0f1a; color:#eef1fb; }
+  [data-theme="round"] .subtitle,
+  [data-theme="round"] .date-line,
+  [data-theme="round"] .controls{ color:#7c84a8; }
+  [data-theme="round"] .picker button{ border-color:#2a2f47; color:#7c84a8; }
+  [data-theme="round"] .picker button:hover{ border-color:#4a5177; color:#dfe2f5; }
+  [data-theme="round"] .picker button.active{ background:#eef1fb; color:#0c0f1a; border-color:#eef1fb; }
+  [data-theme="round"] .controls input[type=checkbox]{ background:#242a42; }
+  [data-theme="round"] .controls input[type=checkbox]::before{ background:#dfe2f5; }
+  [data-theme="round"] .controls input[type=checkbox]:checked{ background:#7ea2ff; }
+  [data-theme="round"] .controls input[type=checkbox]:checked::before{ background:#0c0f1a; }
+
+  .round-wrap{
+    position:relative;
+    width:min(78vw, 340px);
+    aspect-ratio:1/1;
+    display:flex;
+    align-items:center;
+    justify-content:center;
+  }
+  .round-wrap svg{ width:100%; height:100%; overflow:visible; }
+  .round-track{ fill:none; stroke:#1c2138; stroke-width:4; }
+  .round-progress{
+    fill:none;
+    stroke:#7ea2ff;
+    stroke-width:4;
+    stroke-linecap:round;
+    filter:drop-shadow(0 0 6px rgba(126,162,255,.8));
+    transition:stroke-dashoffset .3s linear;
+  }
+  .round-tick{ stroke:#333a5c; stroke-width:2; }
+  .round-tick.major{ stroke:#5b6390; stroke-width:3; }
+  .round-center{
+    position:absolute;
+    display:flex;
+    flex-direction:column;
+    align-items:center;
+    justify-content:center;
+    text-align:center;
+  }
+  .round-time{
+    font-family:'DM Mono','Courier New',monospace;
+    font-size:clamp(30px,7vw,46px);
+    font-weight:600;
+    letter-spacing:.01em;
+    color:#eef1fb;
+  }
+  .round-time .colon{ animation:neonPulse 1s ease-in-out infinite; color:#7ea2ff; }
+  .round-ampm{
+    margin-top:4px;
+    font-size:11px;
+    letter-spacing:.25em;
+    text-transform:uppercase;
+    color:#7ea2ff;
+  }
+  .round-sec{
+    margin-top:8px;
+    font-size:11px;
+    letter-spacing:.15em;
+    color:#565f8c;
+  }
+
+  @media (max-width:480px){
+    .picker{ gap:6px; }
+    .picker button{ padding:7px 12px; font-size:10.5px; }
+    .controls{ gap:14px; }
+  }
+</style>
+</head>
+<body data-theme="flip">
+  <div class="bg-layer"></div>
+
+  <div class="picker" id="picker">
+    <button data-theme="flip" class="active">Flip</button>
+    <button data-theme="led">LED</button>
+    <button data-theme="neon">Neon</button>
+    <button data-theme="mono">Minimal</button>
+    <button data-theme="lcd">Retro LCD</button>
+    <button data-theme="round">Round</button>
+  </div>
+  <div class="subtitle" id="subtitle">Split‑flap board</div>
+
+  <div class="stage" id="stage"></div>
+
+  <div class="controls">
+    <label><input type="checkbox" id="toggle24"> 24‑hour</label>
+    <label><input type="checkbox" id="toggleSec" checked> Show seconds</label>
+    <label><input type="checkbox" id="toggleDate" checked> Show date</label>
+  </div>
+
+<script>
+(function(){
+  const stage = document.getElementById('stage');
+  const body = document.body;
+  const subtitle = document.getElementById('subtitle');
+  const picker = document.getElementById('picker');
+  const toggle24 = document.getElementById('toggle24');
+  const toggleSec = document.getElementById('toggleSec');
+  const toggleDate = document.getElementById('toggleDate');
+
+  const subtitles = {
+    flip: 'Split‑flap board',
+    led: 'Seven‑segment display',
+    neon: 'Tube glow',
+    mono: 'Quiet & precise',
+    lcd: 'Calculator screen',
+    round: 'Circular dial'
+  };
+
+  let theme = 'flip';
+  let flipState = {}; // holds previous digit per position for animation
+
+  // ---------- theme switching ----------
+  picker.addEventListener('click', (e) => {
+    const btn = e.target.closest('button');
+    if(!btn) return;
+    theme = btn.dataset.theme;
+    [...picker.children].forEach(b => b.classList.toggle('active', b === btn));
+    body.setAttribute('data-theme', theme);
+    subtitle.textContent = subtitles[theme];
+    flipState = {};
+    buildStage();
+    render(true);
+  });
+
+  function pad(n){ return n.toString().padStart(2,'0'); }
+
+  function getParts(){
+    const now = new Date();
+    let h = now.getHours();
+    const ampm = h >= 12 ? 'PM' : 'AM';
+    if(!toggle24.checked){
+      h = h % 12; if(h === 0) h = 12;
+    }
+    return {
+      h: pad(h), m: pad(now.getMinutes()), s: pad(now.getSeconds()),
+      ampm,
+      dateStr: now.toLocaleDateString(undefined, { weekday:'long', year:'numeric', month:'long', day:'numeric' })
+    };
+  }
+
+  // ---------- build DOM per theme ----------
+  function buildStage(){
+    stage.innerHTML = '';
+    if(theme === 'flip'){
+      const row = document.createElement('div');
+      row.className = 'flip-row';
+      row.innerHTML = `
+        <div class="flip-group" data-part="h"></div>
+        <div class="flip-sep">:</div>
+        <div class="flip-group" data-part="m"></div>
+        <div class="flip-sep sec-sep">:</div>
+        <div class="flip-group sec-group" data-part="s"></div>
+      `;
+      stage.appendChild(row);
+      const dateLine = document.createElement('div');
+      dateLine.className = 'date-line';
+      stage.appendChild(dateLine);
+    } else if(theme === 'led'){
+      const face = document.createElement('div');
+      face.className = 'led-face';
+      face.innerHTML = `
+        <div class="led-digit-group" data-part="h"></div>
+        <div class="led-colon">:</div>
+        <div class="led-digit-group" data-part="m"></div>
+        <div class="led-colon sec-sep">:</div>
+        <div class="led-digit-group sec-group" data-part="s"></div>
+      `;
+      stage.appendChild(face);
+      const dateLine = document.createElement('div');
+      dateLine.className = 'date-line';
+      stage.appendChild(dateLine);
+    } else if(theme === 'neon'){
+      const face = document.createElement('div');
+      face.className = 'neon-face';
+      face.innerHTML = `
+        <span class="neon-time"><span data-part="h"></span><span class="colon">:</span><span data-part="m"></span><span class="colon sec-sep">:</span><span data-part="s" class="sec-group"></span></span>
+        <span class="neon-ampm" data-part="ampm"></span>
+      `;
+      stage.appendChild(face);
+      const dateLine = document.createElement('div');
+      dateLine.className = 'date-line';
+      stage.appendChild(dateLine);
+    } else if(theme === 'mono'){
+      const face = document.createElement('div');
+      face.className = 'mono-face';
+      face.innerHTML = `<span data-part="h"></span><span class="colon">:</span><span data-part="m"></span><sup class="mono-sec sec-group" data-part="s"></sup>`;
+      stage.appendChild(face);
+      const dateLine = document.createElement('div');
+      dateLine.className = 'date-line';
+      stage.appendChild(dateLine);
+    } else if(theme === 'lcd'){
+      const screen = document.createElement('div');
+      screen.className = 'lcd-screen';
+      screen.innerHTML = `
+        <div class="lcd-face"><span data-part="h"></span>:<span data-part="m"></span>:<span data-part="s" class="sec-group"></span></div>
+        <div class="lcd-sub" data-part="ampm"></div>
+      `;
+      stage.appendChild(screen);
+      const dateLine = document.createElement('div');
+      dateLine.className = 'date-line';
+      stage.appendChild(dateLine);
+    } else if(theme === 'round'){
+      const wrap = document.createElement('div');
+      wrap.className = 'round-wrap';
+      const R = 92, CX = 100, CY = 100;
+      let ticks = '';
+      for(let i=0;i<60;i++){
+        const angle = (i/60) * 2*Math.PI - Math.PI/2;
+        const major = i % 5 === 0;
+        const r1 = major ? R-10 : R-6;
+        const r2 = R;
+        const x1 = CX + r1*Math.cos(angle), y1 = CY + r1*Math.sin(angle);
+        const x2 = CX + r2*Math.cos(angle), y2 = CY + r2*Math.sin(angle);
+        ticks += `<line class="round-tick${major?' major':''}" x1="${x1.toFixed(2)}" y1="${y1.toFixed(2)}" x2="${x2.toFixed(2)}" y2="${y2.toFixed(2)}"/>`;
+      }
+      const circumference = 2*Math.PI*R;
+      wrap.innerHTML = `
+        <svg viewBox="0 0 200 200">
+          <circle class="round-track" cx="${CX}" cy="${CY}" r="${R}"/>
+          ${ticks}
+          <circle class="round-progress" cx="${CX}" cy="${CY}" r="${R}"
+            stroke-dasharray="${circumference.toFixed(2)}"
+            stroke-dashoffset="${circumference.toFixed(2)}"
+            transform="rotate(-90 ${CX} ${CY})"/>
+        </svg>
+        <div class="round-center">
+          <div class="round-time"><span data-part="h"></span><span class="colon">:</span><span data-part="m"></span></div>
+          <div class="round-ampm" data-part="ampm"></div>
+          <div class="round-sec sec-group">SEC <span data-part="s"></span></div>
+        </div>
+      `;
+      stage.appendChild(wrap);
+      const dateLine = document.createElement('div');
+      dateLine.className = 'date-line';
+      stage.appendChild(dateLine);
+    }
+    applySecondsVisibility();
+  }
+
+  function applySecondsVisibility(){
+    const show = toggleSec.checked;
+    stage.querySelectorAll('.sec-group, .sec-sep').forEach(el=>{
+      el.style.display = show ? '' : 'none';
+    });
+  }
+  function applyDateVisibility(){
+    const dl = stage.querySelector('.date-line');
+    if(dl) dl.style.display = toggleDate.checked ? '' : 'none';
+  }
+
+  // ---------- flip card builder ----------
+  function buildFlipUnit(digit){
+    const unit = document.createElement('div');
+    unit.className = 'flip-unit';
+    unit.innerHTML = `
+      <div class="flip-card">
+        <div class="half top"><span>${digit}</span></div>
+        <div class="half bottom"><span>${digit}</span></div>
+      </div>
+      <div class="divider"></div>
+    `;
+    return unit;
+  }
+
+  function renderFlipGroup(groupEl, valueStr, key){
+    const digits = valueStr.split('');
+    if(groupEl.children.length !== digits.length){
+      groupEl.innerHTML = '';
+      digits.forEach(d => groupEl.appendChild(buildFlipUnit(d)));
+    }
+    digits.forEach((d, i) => {
+      const unitEl = groupEl.children[i];
+      const stateKey = key + i;
+      const prev = flipState[stateKey];
+      if(prev === undefined){
+        unitEl.querySelectorAll('span').forEach(s => s.textContent = d);
+        flipState[stateKey] = d;
+        return;
+      }
+      if(prev !== d){
+        // update bottom+top base first (new value settles under)
+        const topSpan = unitEl.querySelector('.top span');
+        const bottomSpan = unitEl.querySelector('.bottom span');
+        topSpan.textContent = d;
+        // create animated fold showing old->new
+        const oldFold = document.createElement('div');
+        oldFold.className = 'flip-fold animate';
+        oldFold.innerHTML = `<span>${prev}</span>`;
+        unitEl.appendChild(oldFold);
+        bottomSpan.textContent = d;
+        oldFold.addEventListener('animationend', () => oldFold.remove(), { once:true });
+        flipState[stateKey] = d;
+      }
+    });
+  }
+
+  // ---------- render ----------
+  function render(force){
+    const p = getParts();
+    if(theme === 'flip'){
+      renderFlipGroup(stage.querySelector('[data-part="h"]'), p.h, 'h');
+      renderFlipGroup(stage.querySelector('[data-part="m"]'), p.m, 'm');
+      renderFlipGroup(stage.querySelector('[data-part="s"]'), p.s, 's');
+    } else if(theme === 'led'){
+      setDigitGroup(stage.querySelector('[data-part="h"]'), p.h, 'led-digit');
+      setDigitGroup(stage.querySelector('[data-part="m"]'), p.m, 'led-digit');
+      setDigitGroup(stage.querySelector('[data-part="s"]'), p.s, 'led-digit');
+    } else if(theme === 'neon' || theme === 'mono' || theme === 'lcd' || theme === 'round'){
+      const hEl = stage.querySelector('[data-part="h"]');
+      const mEl = stage.querySelector('[data-part="m"]');
+      const sEl = stage.querySelector('[data-part="s"]');
+      if(hEl) hEl.textContent = p.h;
+      if(mEl) mEl.textContent = p.m;
+      if(sEl) sEl.textContent = p.s;
+      const ampmEl = stage.querySelector('[data-part="ampm"]');
+      if(ampmEl) ampmEl.textContent = toggle24.checked ? '' : p.ampm;
+      if(theme === 'round'){
+        const progress = stage.querySelector('.round-progress');
+        if(progress){
+          const R = 92;
+          const circumference = 2*Math.PI*R;
+          const secNum = parseInt(p.s,10);
+          const offset = circumference * (1 - secNum/60);
+          progress.setAttribute('stroke-dashoffset', offset.toFixed(2));
+        }
+      }
+    }
+    const dl = stage.querySelector('.date-line');
+    if(dl) dl.textContent = p.dateStr;
+    applyDateVisibility();
+  }
+
+  function setDigitGroup(groupEl, valueStr, cls){
+    if(!groupEl) return;
+    const digits = valueStr.split('');
+    if(groupEl.children.length !== digits.length){
+      groupEl.innerHTML = digits.map(d => `<span class="${cls}">${d}</span>`).join('');
+    } else {
+      digits.forEach((d,i) => { groupEl.children[i].textContent = d; });
+    }
+  }
+
+  toggleSec.addEventListener('change', () => { applySecondsVisibility(); render(true); });
+  toggleDate.addEventListener('change', applyDateVisibility);
+  toggle24.addEventListener('change', () => { flipState = {}; render(true); });
+
+  buildStage();
+  render(true);
+  setInterval(render, 1000);
+})();
+</script>
+</body>
+</html>
